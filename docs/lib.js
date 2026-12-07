@@ -11,7 +11,7 @@ export const SERVICES = [
   },
   {
     id: 'api',
-    name: 'API',
+    name: 'Server',
     description: 'Signing in, saving and sharing your data',
     urls: {
       production: 'https://api.withorca.com',
