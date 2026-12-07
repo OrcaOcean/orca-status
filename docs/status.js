@@ -1,4 +1,13 @@
-import { HISTORY_DAYS, SERVICES, browserReleaseKey, dayStatus, lastDayKeys, probe } from './lib.js'
+import {
+  HISTORY_DAYS,
+  SERVICES,
+  browserReleaseKey,
+  dayStatus,
+  lastDayKeys,
+  maintenanceOf,
+  parseMaintenance,
+  probe,
+} from './lib.js'
 
 const RECHECK_MS = 60_000
 const HISTORY_RELOAD_MS = 5 * 60_000
@@ -45,6 +54,15 @@ const shortUtcDate = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 })
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+const windowTime = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZoneName: 'short',
+})
+const endTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
 const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 const list = new Intl.ListFormat('en-GB', { type: 'conjunction' })
 
@@ -60,6 +78,7 @@ const SERVICE_STATES = {
   ok: { icon: 'ok', label: 'Operational' },
   down: { icon: 'down', label: 'Not responding' },
   blocked: { icon: 'warning', label: 'Not reachable here' },
+  maintenance: { icon: 'maintenance', label: 'Under maintenance' },
   unknown: { icon: 'unknown', label: 'Unknown' },
 }
 
@@ -67,13 +86,19 @@ const DAY_LABELS = {
   ok: 'No problems',
   minor: 'Brief disruption',
   major: 'Disruption',
+  maintenance: 'Scheduled maintenance',
   none: 'No data',
 }
 
-const checksDetail = ([checks, failed]) =>
-  failed === 0
-    ? `All ${checks} checks passed`
-    : `${failed} of ${checks} ${checks === 1 ? 'check' : 'checks'} got no response`
+const failuresDetail = (checks, failed) => `${failed} of ${checks} ${checks === 1 ? 'check' : 'checks'} got no response`
+
+const checksDetail = ([checks, failed, maintenance = 0]) => {
+  if (failed === 0 && maintenance === 0) {
+    return `All ${checks} checks passed`
+  }
+  const failures = failed === 0 ? [] : [failuresDetail(checks, failed)]
+  return [...failures, ...(maintenance === 0 ? [] : [`${maintenance} during scheduled maintenance`])].join(', ')
+}
 
 const formatUptime = (checks, failed) => {
   if (failed === 0) {
@@ -211,7 +236,7 @@ const renderHistory = (history) => {
       bar.dataset.status = status
       bar.dataset.detail = status === 'none' ? '' : checksDetail(entry)
       if (status !== 'none') {
-        totalChecks += entry[0]
+        totalChecks += entry[0] - (entry[2] ?? 0)
         totalFailed += entry[1]
       }
       return bar
@@ -241,7 +266,7 @@ const renderDisruptions = (history, dayKeys, recordedKeys, hasFullWindow) => {
       }
       const item = el('li')
       item.append(
-        el('span', '', `${service.name}: ${checksDetail(entry).toLowerCase()}`),
+        el('span', '', `${service.name}: ${failuresDetail(entry[0], entry[1])}`),
         el('span', 'row-secondary', formatDayKey(key)),
       )
       return [item]
@@ -306,6 +331,54 @@ const renderBrowsers = (history, appVersion) => {
   byId('browsers-card').hidden = false
 }
 
+const serviceNames = (ids) =>
+  ids.length === SERVICES.length
+    ? 'all of Orca'
+    : list.format(SERVICES.filter((service) => ids.includes(service.id)).map((service) => service.name))
+
+const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1)
+
+const renderMaintenance = () => {
+  const now = new Date()
+  const windows = maintenance.filter((window) => window.end > now).sort((a, b) => a.start - b.start)
+  byId('maintenance').replaceChildren(
+    ...windows.map((window) => {
+      const isActive = window.start <= now
+      const pill = el('span', 'pill')
+      pill.dataset.state = isActive ? 'maintenance' : 'upcoming'
+      pill.append(
+        icon('pill-icon', 'maintenance'),
+        el('span', '', isActive ? 'In progress' : capitalize(relativeDay(window.start))),
+      )
+      const head = el('div', 'service-head')
+      head.append(el('h3', '', windowTime.formatRange(window.start, window.end)), pill)
+
+      const item = el('li', 'maintenance-item')
+      item.append(
+        head,
+        el('p', 'maintenance-description', window.description),
+        el('p', 'maintenance-services', `Affects ${serviceNames(window.services)}`),
+      )
+      return item
+    }),
+  )
+  byId('maintenance-card').hidden = windows.length === 0
+}
+
+const loadMaintenance = async () => {
+  try {
+    const response = await fetch('maintenance.json', { cache: 'no-store' })
+    if (!response.ok) {
+      return
+    }
+    maintenance = parseMaintenance(await response.json())
+    renderMaintenance()
+  } catch (error) {
+    console.error('Ignoring the maintenance schedule', error)
+  }
+}
+
+let maintenance = []
 let history = null
 let appVersion
 let isChecking = false
@@ -319,10 +392,14 @@ const check = async () => {
   try {
     const results = await Promise.all(SERVICES.map((service) => probe(service.urls.production)))
     lastCheckAt = Date.now()
-    const failed = SERVICES.filter((_, index) => !results[index].ok)
-    const time = clock.format(new Date())
+    const now = new Date()
+    const time = clock.format(now)
+    renderMaintenance()
+    const unreachable = SERVICES.filter((_, index) => !results[index].ok)
+    const maintained = unreachable.filter((service) => maintenanceOf(maintenance, service.id, now) !== undefined)
+    const failed = unreachable.filter((service) => !maintained.includes(service))
 
-    if (failed.length === SERVICES.length && !navigator.onLine) {
+    if (unreachable.length === SERVICES.length && !navigator.onLine) {
       SERVICES.forEach((service) => setServiceState(service.id, 'unknown'))
       setOverall('offline', 'unknown', 'You appear to be offline', 'Reconnect to see the current status of Orca.')
       return
@@ -336,10 +413,32 @@ const check = async () => {
     const blocked = failed.filter((service) => isLastCheckRecent && history.lastCheck?.[service.id] === true)
 
     SERVICES.forEach((service, index) =>
-      setServiceState(service.id, results[index].ok ? 'ok' : blocked.includes(service) ? 'blocked' : 'down'),
+      setServiceState(
+        service.id,
+        results[index].ok
+          ? 'ok'
+          : maintained.includes(service)
+            ? 'maintenance'
+            : blocked.includes(service)
+              ? 'blocked'
+              : 'down',
+      ),
     )
+    const maintainedSubject =
+      maintained.length === SERVICES.length
+        ? 'Orca is'
+        : `${list.format(maintained.map((service) => service.name))} ${maintained.length === 1 ? 'is' : 'are'}`
+    const maintenanceNote = maintained.length === 0 ? '' : ` ${maintainedSubject} under scheduled maintenance.`
 
-    if (failed.length > 0 && blocked.length === failed.length) {
+    if (failed.length === 0 && maintained.length > 0) {
+      const lastEnd = Math.max(...maintained.map((service) => maintenanceOf(maintenance, service.id, now).end))
+      setOverall(
+        'maintenance',
+        'maintenance',
+        'Scheduled maintenance in progress',
+        `${maintainedSubject} unavailable until about ${endTime.format(lastEnd)}. Checked from your browser at ${time}.`,
+      )
+    } else if (failed.length > 0 && blocked.length === failed.length) {
       const hosts = list.format(blocked.map((service) => new URL(service.urls.production).host))
       const advice = `A VPN, firewall or proxy is probably blocking ${hosts}. Ask your IT team to allow ${blocked.length === 1 ? 'it' : 'them'}.`
       setOverall(
@@ -348,7 +447,7 @@ const check = async () => {
         blocked.length === SERVICES.length ? "Your network can't reach Orca" : "Your network can't reach part of Orca",
         blocked.length === SERVICES.length
           ? `Our automated check reached Orca at ${clock.format(automatedCheckAt)}, but your browser got no response at ${time}. ${advice}`
-          : `${list.format(blocked.map((service) => service.name))} worked in our automated check at ${clock.format(automatedCheckAt)}, but didn't respond to your browser at ${time}. ${advice}`,
+          : `${list.format(blocked.map((service) => service.name))} worked in our automated check at ${clock.format(automatedCheckAt)}, but didn't respond to your browser at ${time}. ${advice}${maintenanceNote}`,
       )
     } else if (failed.length === 0) {
       setOverall('ok', 'ok', 'All systems operational', `Checked from your browser at ${time}. Updates every minute.`)
@@ -365,7 +464,7 @@ const check = async () => {
         'partial',
         'warning',
         failed.length === 1 ? 'One service is not responding' : 'Some services are not responding',
-        `${names} did not respond at ${time}. Everything else works.`,
+        `${names} did not respond at ${time}.${maintenanceNote || ' Everything else works.'}`,
       )
     }
 
@@ -397,7 +496,7 @@ const loadHistory = async () => {
 
 buildServices()
 loadHistory()
-check()
+loadMaintenance().then(check)
 
 setInterval(() => {
   if (document.visibilityState === 'visible') {
@@ -408,6 +507,7 @@ setInterval(() => {
 setInterval(() => {
   if (document.visibilityState === 'visible') {
     loadHistory()
+    loadMaintenance()
   }
 }, HISTORY_RELOAD_MS)
 
