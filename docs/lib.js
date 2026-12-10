@@ -79,11 +79,11 @@ export const dayStatus = (entry) => {
 }
 
 const SERVICE_IDS = SERVICES.map((service) => service.id)
-const ZONED_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:\d\d)$/
+const UTC_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z$/
 
 const parseTime = (value, name) => {
-  if (typeof value !== 'string' || !ZONED_TIME.test(value) || Number.isNaN(new Date(value).getTime())) {
-    throw new Error(`${name} must be a time with its offset, such as "2026-12-10T19:00:00+01:00", not ${JSON.stringify(value)}`)
+  if (typeof value !== 'string' || !UTC_TIME.test(value) || Number.isNaN(new Date(value).getTime())) {
+    throw new Error(`${name} must be a UTC time ending in Z, such as "2026-12-10T18:00:00Z", not ${JSON.stringify(value)}`)
   }
   return new Date(value)
 }

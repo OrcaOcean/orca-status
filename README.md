@@ -27,15 +27,15 @@ Announce maintenance by adding a window to `docs/maintenance.json` in a pull req
 ```json
 [
   {
-    "start": "2026-12-10T19:00:00+01:00",
-    "end": "2026-12-10T21:00:00+01:00",
+    "start": "2026-12-10T18:00:00Z",
+    "end": "2026-12-10T20:00:00Z",
     "services": ["api", "email"],
     "description": "We're moving the database to a faster server. You can open Orca, but you can't sign in or save changes."
   }
 ]
 ```
 
-- `start` and `end` need their offset (`+01:00` or `Z`). Visitors see them in their own time zone.
+- `start` and `end` are in UTC and end in `Z` (Swiss time is UTC+1 in winter, UTC+2 in summer). Visitors see them in their own time zone.
 - `services` takes the ids from `docs/lib.js` (`app`, `api`, `email`). Leave it out when all of Orca is affected.
 - Before `start` the page lists the window as upcoming. Between `start` and `end`, a service in the window that doesn't respond shows as under maintenance instead of not responding, and the collector records those checks separately, so they don't count as a disruption or against uptime. The window disappears after `end`.
 - If the work runs late, push a later `end`. Remove old windows whenever convenient; ended ones are ignored.
