@@ -8,9 +8,9 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://app.withorca.com https://api.withorca.com https://imap.withorca.com; base-uri 'none'; form-action 'none'" />
     <title>Orca Status</title>
-    <meta name="description" content="Live status of Orca, its uptime history and the latest updates." />
+    <meta name="description" content="Live status of Orca, scheduled maintenance, its uptime history and the latest updates." />
     <meta property="og:title" content="Orca Status" />
-    <meta property="og:description" content="Live status of Orca, its uptime history and the latest updates." />
+    <meta property="og:description" content="Live status of Orca, scheduled maintenance, its uptime history and the latest updates." />
     <link rel="icon" href="favicon.ico" />
     <link rel="stylesheet" href="status.css" />
     <script type="module" src="status.js"></script>
@@ -33,6 +33,10 @@
       <symbol id="icon-unknown" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="11" fill="currentColor" />
         <path d="M7.5 12h9" fill="none" stroke="var(--icon-ink)" stroke-width="2.2" stroke-linecap="round" />
+      </symbol>
+      <symbol id="icon-maintenance" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="11" fill="currentColor" />
+        <path d="M12 6.5V12l3.5 2.5" fill="none" stroke="var(--icon-ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
       </symbol>
       <symbol id="icon-checking" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="3" stroke-opacity="0.25" />
@@ -63,6 +67,11 @@
           </div>
         </section>
 
+        <section class="card" aria-labelledby="maintenance-title" id="maintenance-card" hidden>
+          <h2 id="maintenance-title">Scheduled maintenance</h2>
+          <ul class="maintenance" id="maintenance"></ul>
+        </section>
+
         <section class="card" aria-labelledby="services-title">
           <div class="card-head">
             <h2 id="services-title">Services</h2>
@@ -73,6 +82,7 @@
             <li><span class="swatch" data-status="ok"></span>No problems</li>
             <li><span class="swatch" data-status="minor"></span>Brief disruption</li>
             <li><span class="swatch" data-status="major"></span>Disruption</li>
+            <li><span class="swatch" data-status="maintenance"></span>Scheduled maintenance</li>
             <li><span class="swatch" data-status="none"></span>No data</li>
           </ul>
         </section>
