@@ -1,5 +1,14 @@
 import { readFile, writeFile } from 'node:fs/promises'
-import { HISTORY_DAYS, SERVICES, browserReleaseKey, dayKey, lastDayKeys, probe } from '../docs/lib.js'
+import {
+  HISTORY_DAYS,
+  SERVICES,
+  browserReleaseKey,
+  dayKey,
+  lastDayKeys,
+  maintenanceOf,
+  parseMaintenance,
+  probe,
+} from '../docs/lib.js'
 
 const HISTORY_FILE = process.argv[2]
 if (HISTORY_FILE === undefined) {
@@ -14,6 +23,17 @@ const RELEASE_DATA_URL = 'https://raw.githubusercontent.com/mdn/browser-compat-d
 const now = new Date()
 const history = JSON.parse(await readFile(HISTORY_FILE, 'utf8'))
 
+// The pull request check catches a broken schedule, so a bad one only costs the maintenance exemption, not the history.
+const readMaintenance = async () => {
+  try {
+    return parseMaintenance(JSON.parse(await readFile(new URL('../docs/maintenance.json', import.meta.url), 'utf8')))
+  } catch (error) {
+    console.log(`Ignoring the maintenance schedule: ${error.message}`)
+    return []
+  }
+}
+const maintenance = await readMaintenance()
+
 const results = await Promise.all(
   SERVICES.map(async (service) => ({
     service,
@@ -24,9 +44,16 @@ const results = await Promise.all(
 const today = dayKey(now)
 const todayEntry = { ...history.days[today] }
 for (const { service, result } of results) {
-  const [checks, failed] = todayEntry[service.id] ?? [0, 0]
-  todayEntry[service.id] = [checks + 1, failed + (result.ok ? 0 : 1)]
-  console.log(`${service.id}: ${result.ok ? `ok in ${result.ms} ms` : `FAILED (${result.reason})`}`)
+  const [checks, failed, failedDuringMaintenance = 0] = todayEntry[service.id] ?? [0, 0, 0]
+  const isMaintenance = !result.ok && maintenanceOf(maintenance, service.id, now) !== undefined
+  todayEntry[service.id] = [
+    checks + 1,
+    failed + (result.ok || isMaintenance ? 0 : 1),
+    failedDuringMaintenance + (isMaintenance ? 1 : 0),
+  ]
+  console.log(
+    `${service.id}: ${result.ok ? `ok in ${result.ms} ms` : `${isMaintenance ? 'MAINTENANCE' : 'FAILED'} (${result.reason})`}`,
+  )
 }
 
 const keptDays = new Set(lastDayKeys(HISTORY_DAYS, now))

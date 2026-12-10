@@ -17,10 +17,12 @@
   --minor: #f59e0b;
   --major: #dc2626;
   --none: #c5cddf;
+  --maintenance: #1c4dfb;
   --ok-wash: #e3f2ec;
   --minor-wash: #fef5d2;
   --major-wash: #fbe9e9;
   --none-wash: #edf0f7;
+  --maintenance-wash: #e4ebff;
   --icon-ink: #fff;
   --shadow: 0 1px 2px rgb(23 32 56 / 6%), 0 8px 24px rgb(23 32 56 / 6%);
 }
@@ -45,10 +47,12 @@
     --minor: #e8a013;
     --major: #e5484d;
     --none: #2c3961;
+    --maintenance: #5378fc;
     --ok-wash: #11302c;
     --minor-wash: #33291a;
     --major-wash: #381b27;
     --none-wash: #1c2543;
+    --maintenance-wash: #1a2756;
     --icon-ink: #0b1020;
     --shadow: none;
   }
@@ -197,6 +201,11 @@ main {
   border-color: transparent;
 }
 
+.hero[data-state='maintenance'] {
+  background: var(--maintenance-wash);
+  border-color: transparent;
+}
+
 .hero-icon {
   flex: none;
   width: 48px;
@@ -214,6 +223,10 @@ main {
 
 .hero[data-state='down'] .hero-icon {
   color: var(--major);
+}
+
+.hero[data-state='maintenance'] .hero-icon {
+  color: var(--maintenance);
 }
 
 .hero[data-state='checking'] .hero-icon,
@@ -345,6 +358,34 @@ h3 {
   color: var(--minor);
 }
 
+.pill[data-state='maintenance'] {
+  background: var(--maintenance-wash);
+}
+
+.pill[data-state='maintenance'] .pill-icon {
+  color: var(--maintenance);
+}
+
+.maintenance-item {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--maintenance);
+  border-radius: 12px;
+}
+
+.maintenance-description {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.maintenance-services {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
 .uptime {
   display: flex;
   gap: 2px;
@@ -374,6 +415,11 @@ h3 {
 .bar[data-status='major'],
 .swatch[data-status='major'] {
   background: var(--major);
+}
+
+.bar[data-status='maintenance'],
+.swatch[data-status='maintenance'] {
+  background: var(--maintenance);
 }
 
 .bar[data-active] {

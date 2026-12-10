@@ -65,16 +65,53 @@ export const lastDayKeys = (count, now = new Date()) =>
     return dayKey(day)
   })
 
-// A day entry is [checks, failedChecks].
+// A day entry is [checks, failedChecks, checksFailedDuringMaintenance]. Days recorded before maintenance was
+// supported have no third value.
 export const dayStatus = (entry) => {
   if (!entry || entry[0] === 0) {
     return 'none'
   }
-  const [checks, failed] = entry
-  if (failed === 0) {
-    return 'ok'
+  const [checks, failed, maintenance = 0] = entry
+  if (failed > 0) {
+    return failed / (checks - maintenance) <= 0.05 ? 'minor' : 'major'
   }
-  return failed / checks <= 0.05 ? 'minor' : 'major'
+  return maintenance > 0 ? 'maintenance' : 'ok'
 }
+
+const SERVICE_IDS = SERVICES.map((service) => service.id)
+const UTC_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z$/
+
+const parseTime = (value, name) => {
+  if (typeof value !== 'string' || !UTC_TIME.test(value) || Number.isNaN(new Date(value).getTime())) {
+    throw new Error(`${name} must be a UTC time ending in Z, such as "2026-12-10T18:00:00Z", not ${JSON.stringify(value)}`)
+  }
+  return new Date(value)
+}
+
+// Throws on the first invalid window, so a mistake in maintenance.json fails its check instead of hiding the window.
+export const parseMaintenance = (windows) => {
+  if (!Array.isArray(windows)) {
+    throw new Error('maintenance.json must contain a list')
+  }
+  return windows.map((window, index) => {
+    const name = `Maintenance ${index + 1}`
+    const start = parseTime(window?.start, `${name}: start`)
+    const end = parseTime(window?.end, `${name}: end`)
+    if (end <= start) {
+      throw new Error(`${name}: end must be after start`)
+    }
+    const services = window.services ?? SERVICE_IDS
+    if (!Array.isArray(services) || services.length === 0 || services.some((id) => !SERVICE_IDS.includes(id))) {
+      throw new Error(`${name}: services must list some of ${SERVICE_IDS.join(', ')}, or be left out for all of them`)
+    }
+    if (typeof window.description !== 'string' || window.description.trim() === '') {
+      throw new Error(`${name}: description must say what changes for the users`)
+    }
+    return { start, end, services, description: window.description }
+  })
+}
+
+export const maintenanceOf = (windows, serviceId, at) =>
+  windows.find((window) => window.services.includes(serviceId) && window.start <= at && at < window.end)
 
 export const browserReleaseKey = (name, version) => `${name} ${version}`
