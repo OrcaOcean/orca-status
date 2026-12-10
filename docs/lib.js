@@ -17,14 +17,6 @@ export const SERVICES = [
       production: 'https://api.withorca.com',
     },
   },
-  {
-    id: 'email',
-    name: 'Email import',
-    description: 'Sending files to Orca by email',
-    urls: {
-      production: 'https://imap.withorca.com',
-    },
-  },
 ]
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
