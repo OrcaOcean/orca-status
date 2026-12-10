@@ -49,4 +49,6 @@ cp scripts/history.seed.json /tmp/history.json
 node scripts/collect.mjs /tmp/history.json
 ```
 
+`npm test` runs the unit tests in `test/` with Node's built-in test runner. They also run on every pull request.
+
 Moving the pages to another address (for example `status.withorca.com`) needs that origin added to the `version.json` CORS rules in the `orca` repository.
